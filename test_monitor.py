@@ -37,7 +37,7 @@ class MonitorTests(unittest.TestCase):
 
     def test_visitor_count_parses_expected_provider_response(self):
         def ok(req,timeout):
-            self.assertTrue(req.full_url.endswith("/counter/%2Fedwin-portfolio%2F.json"))
+            self.assertTrue(req.full_url.endswith("/counter/%2Fedwin-portfolio.json"))
             return BytesIO(b'{"count":"1,234"}')
         def empty(req,timeout):
             raise HTTPError(req.full_url,404,"Not found",{},BytesIO(b'{"count":"0"}'))

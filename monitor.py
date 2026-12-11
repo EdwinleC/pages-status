@@ -100,7 +100,8 @@ TRACKED={"edwin-portfolio","house-xyloo-viii","team-vexryn-site","Mouse_Sens_Cal
 def read_visits(repo, open_url=OPEN.open):
     if repo not in TRACKED:
         return None
-    path=quote("/"+repo+"/",safe="")
+    # GoatCounter strips trailing slashes before storing visit paths.
+    path=quote("/"+repo,safe="")
     url=f"https://{ANALYTICS_HOST}/counter/{path}.json"
     def parse(response, missing=False):
         data=json.loads(response.read(4096))
