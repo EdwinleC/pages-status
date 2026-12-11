@@ -5,7 +5,7 @@ from html import escape
 from pathlib import Path
 from string import Template
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 import json, os, re, time
 
@@ -95,37 +95,32 @@ def check(owner, repo, get=probe, wait=time.sleep):
     return dict(repo=repo,title=TITLES.get(repo.casefold(),repo),url=url,state=state,http=code,ms=ms,**metadata(repo,{}))
 
 ANALYTICS_HOST="edwinlec-pages.goatcounter.com"
+ANALYTICS_START="2026-12-11"
 TRACKED={"edwin-portfolio","house-xyloo-viii","team-vexryn-site","Mouse_Sens_Calculator","pages-status"}
 
-def read_visits(repo, open_url=OPEN.open):
+def counter_url(repo, today):
+    path=quote("/"+repo,safe="")
+    # The unbounded endpoint can omit visits recorded on the current day.
+    dates=urlencode({"start":ANALYTICS_START,"end":(today+timedelta(days=1)).isoformat()})
+    return f"https://{ANALYTICS_HOST}/counter/{path}.json?{dates}"
+
+def read_visits(repo, open_url=OPEN.open, today=None):
     if repo not in TRACKED:
         return None
-    # GoatCounter strips trailing slashes before storing visit paths.
-    path=quote("/"+repo,safe="")
-    url=f"https://{ANALYTICS_HOST}/counter/{path}.json"
-    def parse(response, missing=False):
-        data=json.loads(response.read(4096))
-        if not isinstance(data,dict):
-            return None
-        value=data.get("count")
-        if isinstance(value,int) and not isinstance(value,bool) and value>=0:
-            return value if not missing or value==0 else None
-        if isinstance(value,str):
-            value=re.sub(r"[\s,]","",value)
-            if re.fullmatch(r"[0-9]{1,16}",value):
-                number=int(value)
-                if not missing or number==0:
-                    return number
-        return None
+    url=counter_url(repo,today or datetime.now(timezone.utc).date())
+    request=Request(url,headers={"Accept":"application/json","User-Agent":"PagesStatus/1.2"})
     try:
-        try:
-            with open_url(Request(url,headers={"Accept":"application/json","User-Agent":"PagesStatus/1.1"}),timeout=8) as response:
-                return parse(response)
-        except HTTPError as e:
-            with e:
-                return parse(e,missing=True) if e.code==404 else None
-    except (URLError,TimeoutError,OSError,ValueError):
-        return None
+        with open_url(request,timeout=8) as response:
+            data=json.loads(response.read(4096))
+        value=data.get("count") if isinstance(data,dict) else None
+        if isinstance(value,bool):
+            return None
+        if isinstance(value,(int,str)) and re.fullmatch(r"[0-9]{1,15}",re.sub(r"[\s,]","",str(value))):
+            return int(re.sub(r"[\s,]","",str(value)))
+    except (HTTPError,URLError,TimeoutError,OSError,ValueError) as error:
+        if isinstance(error,HTTPError):
+            error.close()
+    return None
 
 def render(owner, rows, now):
     iso=now.isoformat(timespec="seconds")
@@ -140,16 +135,21 @@ def render(owner, rows, now):
         source=f'https://github.com/{quote(owner,safe="")}/{quote(r["repo"],safe="")}'
         pushed=escape(r.get("code_updated") or "Unknown")
         visits=("Unavailable" if r["repo"] in TRACKED else "Not connected") if r.get("visits") is None else f'{int(r["visits"]):,}'
+        visit_attrs=(f' data-counter-repo="{escape(r["repo"])}"' if r["repo"] in TRACKED else "")
+        if r.get("visits") is not None:
+            visit_attrs+=' title="Last published count"'
+            visits+=' <small>· snapshot</small>'
         cards.append(f'<article class="card"><div class="row"><span class="pill {r["state"]}">{labels[r["state"]]}</span>'
                      f'<span class="mono">{escape(http)}</span></div><h2>{escape(r["title"])}</h2><div class="mono">{escape(r["repo"])}</div>'
                      f'<p class="description">{desc}</p><p class="stack">{stack}</p>'
                      f'<dl class="facts"><div><dt>Response time</dt><dd>{escape(timing)}</dd></div>'
-                     f'<div><dt>Last repo push</dt><dd>{pushed}</dd></div><div><dt>Recorded visits</dt><dd>{visits}</dd></div></dl>'
+                     f'<div><dt>Last repo push</dt><dd>{pushed}</dd></div><div><dt>Recorded visits</dt><dd{visit_attrs}>{visits}</dd></div></dl>'
                      f'<div class="row cardfoot"><a href="{escape(r["url"])}">Open site <span aria-hidden="true">↗</span></a>'
                      f'<a href="{escape(source)}">Source <span aria-hidden="true">↗</span></a></div></article>')
     up=sum(r["state"]=="up" for r in rows)
     html=Template((ROOT/"dashboard.html").read_text(encoding="utf-8")).substitute(
         owner=escape(owner),total=len(rows),up=up,other=len(rows)-up,iso=iso,local=local,
+        analytics_start=ANALYTICS_START,analytics_host=ANALYTICS_HOST,
         cards="\n".join(cards) or "<p>No public Pages sites detected yet.</p>")
     return html,dict(owner=owner,checked_at=iso,sites=rows)
 

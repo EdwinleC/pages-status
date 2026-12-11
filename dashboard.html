@@ -31,5 +31,26 @@ footer{font-size:.85rem;margin:1.5rem 0 0}footer p{margin-top:.4rem}
 <section class="hero"><span class="kicker">GITHUB PAGES</span><h1>Pages <span>Status</span></h1><p>One place to see which of my public GitHub Pages sites are reachable. New sites are discovered automatically.</p></section>
 <p id="stale" role="status" hidden>This snapshot is over 90 minutes old. Status may have changed.</p>
 <section class="summary" aria-label="Snapshot summary"><div class="metric"><b>$total</b><span>Sites monitored</span></div><div class="metric"><b>$up</b><span>Reachable</span></div><div class="metric"><b>$other</b><span>Not verified</span></div></section>
-<section class="grid" aria-label="Site status">$cards</section><footer>Scheduled every 30 minutes. GitHub can delay runs. Response times are from the check runner. Redirects aren’t followed. This checks homepages, not every feature. Repo push dates are not deploy dates. Visit counts are totals since tracking began. GoatCounter’s public counts can lag by up to four hours. Browser blockers can prevent counting. <a href="status.json">Snapshot JSON</a> · <a href="#analytics">How visits are counted</a><p id="analytics">GoatCounter records aggregate visits without cookies. Each site reports one shared path; referrer, device, and location reports are disabled. The detailed analytics dashboard is private.</p></footer></main>
-<script>const stamp=document.getElementById('checked');if(Date.now()-Date.parse(stamp.dateTime)>90*60*1000)document.getElementById('stale').hidden=false;</script></body></html>
+<section class="grid" aria-label="Site status">$cards</section><footer>Scheduled every 30 minutes. GitHub can delay runs. Response times are from the check runner. Redirects aren’t followed. This checks homepages, not every feature. Repo push dates are not deploy dates. Visits are totals since 11 December 2026. The page checks GoatCounter directly, even if the site-status snapshot hasn’t refreshed. GoatCounter may cache counts for up to four hours. If a check fails, we show the last published count when available, or “Unavailable”. Browser blockers can prevent counting. <a href="status.json">Snapshot JSON</a> · <a href="#analytics">How visits are counted</a><p id="analytics">GoatCounter records aggregate visits without cookies. Each site reports one shared path; referrer, device, and location reports are disabled. The detailed analytics dashboard is private.</p></footer></main>
+<script>const stamp=document.getElementById('checked');if(Date.now()-Date.parse(stamp.dateTime)>90*60*1000)document.getElementById('stale').hidden=false;</script>
+<script>
+(() => {
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const dates = new URLSearchParams({start:"$analytics_start",end:tomorrow});
+  document.querySelectorAll("[data-counter-repo]").forEach(async cell => {
+    try {
+      const url = "https://$analytics_host/counter/" + encodeURIComponent("/" + cell.dataset.counterRepo) + ".json?" + dates;
+      const result = await fetch(url, {credentials:"omit",signal:AbortSignal.timeout(8000)});
+      if (!result.ok) return;
+      const value = (await result.json()).count;
+      if (typeof value !== "string" && typeof value !== "number") return;
+      const cleaned = String(value).replace(/[\s,]/g,"");
+      if (!/^[0-9]{1,15}$$/.test(cleaned)) return;
+      cell.textContent = Number(cleaned).toLocaleString("en-ZA");
+      cell.removeAttribute("title");
+    } catch {
+      // Network errors leave the last published count or Unavailable in place.
+    }
+  });
+})();
+</script></body></html>

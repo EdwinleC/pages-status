@@ -11,3 +11,5 @@ Publishing source: Settings → Pages → GitHub Actions. Scheduled runs can be 
 ## Visit counts
 
 The enrolled sites report a single path per site to GoatCounter. Public readers see only aggregate recorded visits since installation. The GoatCounter dashboard stays private. New sites are discovered automatically for status; analytics requires adding the snippet and registering its repo in `TRACKED`. The HTTP probes do not execute the tracking script. Browser blockers can prevent counting, and recorded visits are not lifetime-unique people.
+
+The generator and dashboard use an explicit range starting 11 December 2026 and ending tomorrow (UTC) so the current day is included. The browser reads these public aggregates directly, independently of scheduled deployments. If an endpoint returns an error or unknown path, the page keeps the last published count, or shows Unavailable if none was published. A successful response with zero is shown as zero.

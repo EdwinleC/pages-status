@@ -1,7 +1,7 @@
 import unittest
 from io import BytesIO
 from urllib.error import HTTPError
-from datetime import datetime,timezone
+from datetime import date,datetime,timezone
 from monitor import check, discover, metadata, read_visits, render, site_url
 
 class MonitorTests(unittest.TestCase):
@@ -37,16 +37,26 @@ class MonitorTests(unittest.TestCase):
 
     def test_visitor_count_parses_expected_provider_response(self):
         def ok(req,timeout):
-            self.assertTrue(req.full_url.endswith("/counter/%2Fedwin-portfolio.json"))
+            self.assertTrue(req.full_url.endswith("/counter/%2Fedwin-portfolio.json?start=2026-12-11&end=2026-12-12"))
             return BytesIO(b'{"count":"1,234"}')
         def empty(req,timeout):
             raise HTTPError(req.full_url,404,"Not found",{},BytesIO(b'{"count":"0"}'))
         def broken(req,timeout):
             return BytesIO(b"not JSON")
-        self.assertEqual(read_visits("edwin-portfolio",ok),1234)
-        self.assertEqual(read_visits("edwin-portfolio",empty),0)
+        self.assertEqual(read_visits("edwin-portfolio",ok,date(2026,12,11)),1234)
+        self.assertIsNone(read_visits("edwin-portfolio",empty))
+        self.assertEqual(read_visits("edwin-portfolio",lambda *a,**k:BytesIO(b'{"count":"0"}')),0)
         self.assertIsNone(read_visits("edwin-portfolio",broken))
         self.assertIsNone(read_visits("not-instrumented",self.fail))
+
+    def test_render_distinguishes_missing_data_and_verified_zero(self):
+        rows=[check("EdwinleC",repo,lambda _:(200,12)) for repo in ("pages-status","edwin-portfolio")]
+        rows[1]["visits"]=0
+        page,data=render("EdwinleC",rows,datetime.now(timezone.utc))
+        self.assertIn('data-counter-repo="pages-status">Unavailable',page)
+        self.assertIn('data-counter-repo="edwin-portfolio" title="Last published count">0',page)
+        self.assertIsNone(data["sites"][0]["visits"])
+        self.assertIn('{start:"2026-12-11",end:tomorrow}',page)
 
     def test_render_escapes_text(self):
         row=check("EdwinleC","a",lambda _:(200,12)); row["title"]="<script>test</script>"
