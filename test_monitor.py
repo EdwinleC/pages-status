@@ -1,6 +1,8 @@
 import unittest
+from io import BytesIO
+from urllib.error import HTTPError
 from datetime import datetime,timezone
-from monitor import check, discover, metadata, render, site_url
+from monitor import check, discover, metadata, read_visits, render, site_url
 
 class MonitorTests(unittest.TestCase):
     def test_discovery_filters_and_finds_new_site(self):
@@ -32,6 +34,19 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(d["code_updated"],"11 Dec 2026")
         self.assertIsNone(d["visits"])
         self.assertIsNone(metadata("example",{"pushed_at":"bad"})["code_updated"])
+
+    def test_visitor_count_parses_expected_provider_response(self):
+        def ok(req,timeout):
+            self.assertTrue(req.full_url.endswith("/counter/%2Fedwin-portfolio%2F.json"))
+            return BytesIO(b'{"count":"1,234"}')
+        def empty(req,timeout):
+            raise HTTPError(req.full_url,404,"Not found",{},BytesIO(b'{"count":"0"}'))
+        def broken(req,timeout):
+            return BytesIO(b"not JSON")
+        self.assertEqual(read_visits("edwin-portfolio",ok),1234)
+        self.assertEqual(read_visits("edwin-portfolio",empty),0)
+        self.assertIsNone(read_visits("edwin-portfolio",broken))
+        self.assertIsNone(read_visits("not-instrumented",self.fail))
 
     def test_render_escapes_text(self):
         row=check("EdwinleC","a",lambda _:(200,12)); row["title"]="<script>test</script>"

@@ -7,3 +7,7 @@ GitHub Actions checks twice an hour and on pushes to main or manual dispatch. Ne
 To run locally: `python3 -m unittest -v`, then `python3 monitor.py` and `python3 -m http.server 8000 -d _site`. The standard library is sufficient.
 
 Publishing source: Settings → Pages → GitHub Actions. Scheduled runs can be delayed or paused by GitHub.
+
+## Visit counts
+
+The enrolled sites report a single path per site to GoatCounter. Public readers see only aggregate recorded visits since installation. The GoatCounter dashboard stays private. New sites are discovered automatically for status; analytics requires adding the snippet and registering its repo in `TRACKED`. The HTTP probes do not execute the tracking script. Browser blockers can prevent counting, and recorded visits are not lifetime-unique people.

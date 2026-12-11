@@ -94,6 +94,38 @@ def check(owner, repo, get=probe, wait=time.sleep):
             wait(2)
     return dict(repo=repo,title=TITLES.get(repo.casefold(),repo),url=url,state=state,http=code,ms=ms,**metadata(repo,{}))
 
+ANALYTICS_HOST="edwinlec-pages.goatcounter.com"
+TRACKED={"edwin-portfolio","house-xyloo-viii","team-vexryn-site","Mouse_Sens_Calculator","pages-status"}
+
+def read_visits(repo, open_url=OPEN.open):
+    if repo not in TRACKED:
+        return None
+    path=quote("/"+repo+"/",safe="")
+    url=f"https://{ANALYTICS_HOST}/counter/{path}.json"
+    def parse(response, missing=False):
+        data=json.loads(response.read(4096))
+        if not isinstance(data,dict):
+            return None
+        value=data.get("count")
+        if isinstance(value,int) and not isinstance(value,bool) and value>=0:
+            return value if not missing or value==0 else None
+        if isinstance(value,str):
+            value=re.sub(r"[\s,]","",value)
+            if re.fullmatch(r"[0-9]{1,16}",value):
+                number=int(value)
+                if not missing or number==0:
+                    return number
+        return None
+    try:
+        try:
+            with open_url(Request(url,headers={"Accept":"application/json","User-Agent":"PagesStatus/1.1"}),timeout=8) as response:
+                return parse(response)
+        except HTTPError as e:
+            with e:
+                return parse(e,missing=True) if e.code==404 else None
+    except (URLError,TimeoutError,OSError,ValueError):
+        return None
+
 def render(owner, rows, now):
     iso=now.isoformat(timespec="seconds")
     local=now.astimezone(timezone(timedelta(hours=2))).strftime("%d %b %Y · %H:%M SAST")
@@ -106,7 +138,7 @@ def render(owner, rows, now):
         stack=escape(r.get("stack",""))
         source=f'https://github.com/{quote(owner,safe="")}/{quote(r["repo"],safe="")}'
         pushed=escape(r.get("code_updated") or "Unknown")
-        visits="Not connected" if r.get("visits") is None else f'{int(r["visits"]):,}'
+        visits=("Unavailable" if r["repo"] in TRACKED else "Not connected") if r.get("visits") is None else f'{int(r["visits"]):,}'
         cards.append(f'<article class="card"><div class="row"><span class="pill {r["state"]}">{labels[r["state"]]}</span>'
                      f'<span class="mono">{escape(http)}</span></div><h2>{escape(r["title"])}</h2><div class="mono">{escape(r["repo"])}</div>'
                      f'<p class="description">{desc}</p><p class="stack">{stack}</p>'
@@ -128,6 +160,9 @@ def main():
         rows=list(pool.map(lambda repo:check(owner,repo),repos))
     for row in rows:
         row.update(metadata(row["repo"],records[row["repo"]]))
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        for row,count in zip(rows,pool.map(read_visits,(row["repo"] for row in rows))):
+            row["visits"]=count
     page,data=render(owner,rows,datetime.now(timezone.utc))
     out=ROOT/"_site"
     out.mkdir(exist_ok=True)
