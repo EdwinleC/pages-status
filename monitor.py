@@ -13,6 +13,25 @@ ROOT=Path(__file__).resolve().parent
 TITLES={"team-vexryn-site":"Team Vexryn","house-xyloo-viii":"House Xyloo VIII",
         "mouse_sens_calculator":"SENS/LAB","edwin-portfolio":"Edwin’s portfolio","pages-status":"Pages Status"}
 
+DETAILS={
+ "edwin-portfolio": ("Software engineering case studies, an interactive AI Lab and a contact form.","HTML · CSS · JavaScript"),
+ "house-xyloo-viii": ("An NFC guest page with a house guide, playlist and photo gallery.","HTML · CSS · NFC"),
+ "mouse_sens_calculator": ("A CS2 sensitivity lab with repeatable aim trials and input diagnostics.","Next.js · TypeScript · Three.js"),
+ "team-vexryn-site": ("Team roster, match centre, ACGL standings and highlights.","HTML · CSS · JavaScript"),
+ "pages-status": ("Discovers and checks the public Pages sites on this account.","Python · GitHub Actions"),
+}
+
+def metadata(repo, info):
+    desc,stack=DETAILS.get(repo.casefold(),(info.get("description") or "A public GitHub Pages project.",""))
+    if not isinstance(desc,str):
+        desc="A public GitHub Pages project."
+    try:
+        pushed=datetime.fromisoformat(info.get("pushed_at","").replace("Z","+00:00"))
+        date=pushed.astimezone(timezone(timedelta(hours=2))).strftime("%d %b %Y")
+    except (AttributeError,ValueError,OverflowError):
+        date=None
+    return dict(description=desc[:180],stack=stack,code_updated=date,visits=None)
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -25,7 +44,7 @@ def fetch(owner, page, token):
     with OPEN.open(Request(f"https://api.github.com/users/{owner}/repos?type=owner&per_page=100&page={page}",headers=headers),timeout=15) as r:
         return json.load(r)
 
-def discover(owner, token="", get=fetch):
+def discover(owner, token="", get=fetch, records=None):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}",owner):
         raise ValueError("Invalid owner")
     names=set()
@@ -39,6 +58,8 @@ def discover(owner, token="", get=fetch):
                 r.get("owner",{}).get("login","").casefold()==owner.casefold() and
                 re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",name) and name not in {".",".."}):
                 names.add(name)
+                if records is not None:
+                    records[name]=r
         if len(data)<100:
             return sorted(names,key=lambda n:(n.casefold()=="pages-status",n.casefold()))
     raise ValueError("Repository listing exceeded limit")
@@ -71,7 +92,7 @@ def check(owner, repo, get=probe, wait=time.sleep):
         state="unreachable"
         if i==0:
             wait(2)
-    return dict(repo=repo,title=TITLES.get(repo.casefold(),repo),url=url,state=state,http=code,ms=ms)
+    return dict(repo=repo,title=TITLES.get(repo.casefold(),repo),url=url,state=state,http=code,ms=ms,**metadata(repo,{}))
 
 def render(owner, rows, now):
     iso=now.isoformat(timespec="seconds")
@@ -81,10 +102,18 @@ def render(owner, rows, now):
     for r in rows:
         http=f'HTTP {r["http"]}' if r["http"] is not None else "No HTTP response"
         timing=f'{r["ms"]} ms' if r["ms"] is not None else "—"
+        desc=escape(r.get("description",""))
+        stack=escape(r.get("stack",""))
+        source=f'https://github.com/{quote(owner,safe="")}/{quote(r["repo"],safe="")}'
+        pushed=escape(r.get("code_updated") or "Unknown")
+        visits="Not connected" if r.get("visits") is None else f'{int(r["visits"]):,}'
         cards.append(f'<article class="card"><div class="row"><span class="pill {r["state"]}">{labels[r["state"]]}</span>'
                      f'<span class="mono">{escape(http)}</span></div><h2>{escape(r["title"])}</h2><div class="mono">{escape(r["repo"])}</div>'
+                     f'<p class="description">{desc}</p><p class="stack">{stack}</p>'
+                     f'<dl class="facts"><div><dt>Response time</dt><dd>{escape(timing)}</dd></div>'
+                     f'<div><dt>Last repo push</dt><dd>{pushed}</dd></div><div><dt>Recorded visits</dt><dd>{visits}</dd></div></dl>'
                      f'<div class="row cardfoot"><a href="{escape(r["url"])}">Open site <span aria-hidden="true">↗</span></a>'
-                     f'<span class="mono">{escape(timing)}</span></div></article>')
+                     f'<a href="{escape(source)}">Source <span aria-hidden="true">↗</span></a></div></article>')
     up=sum(r["state"]=="up" for r in rows)
     html=Template((ROOT/"dashboard.html").read_text(encoding="utf-8")).substitute(
         owner=escape(owner),total=len(rows),up=up,other=len(rows)-up,iso=iso,local=local,
@@ -93,9 +122,12 @@ def render(owner, rows, now):
 
 def main():
     owner=os.getenv("PAGES_OWNER","EdwinleC")
-    repos=discover(owner,os.getenv("GITHUB_TOKEN",""))
+    records={}
+    repos=discover(owner,os.getenv("GITHUB_TOKEN",""),records=records)
     with ThreadPoolExecutor(max_workers=6) as pool:
         rows=list(pool.map(lambda repo:check(owner,repo),repos))
+    for row in rows:
+        row.update(metadata(row["repo"],records[row["repo"]]))
     page,data=render(owner,rows,datetime.now(timezone.utc))
     out=ROOT/"_site"
     out.mkdir(exist_ok=True)

@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime,timezone
-from monitor import check, discover, render, site_url
+from monitor import check, discover, metadata, render, site_url
 
 class MonitorTests(unittest.TestCase):
     def test_discovery_filters_and_finds_new_site(self):
@@ -25,11 +25,21 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(check("EdwinleC","a",lambda _:(404,None),lambda _:None)["state"],"unreachable")
         self.assertEqual(check("EdwinleC","a",lambda _:(301,None),lambda _:None)["state"],"redirect")
 
+    def test_metadata_push_date_and_unconnected_visits(self):
+        info={"description":"Demo","pushed_at":"2026-12-10T23:00:00Z"}
+        d=metadata("example",info)
+        self.assertEqual(d["description"],"Demo")
+        self.assertEqual(d["code_updated"],"11 Dec 2026")
+        self.assertIsNone(d["visits"])
+        self.assertIsNone(metadata("example",{"pushed_at":"bad"})["code_updated"])
+
     def test_render_escapes_text(self):
         row=check("EdwinleC","a",lambda _:(200,12)); row["title"]="<script>test</script>"
         page,data=render("EdwinleC",[row],datetime.now(timezone.utc))
         self.assertIn("&lt;script&gt;",page)
         self.assertIn("HTTP 200",page)
+        self.assertIn("Not connected",page)
+        self.assertIn("https://github.com/EdwinleC/a",page)
         self.assertEqual(len(data["sites"]),1)
 
 if __name__=="__main__":
