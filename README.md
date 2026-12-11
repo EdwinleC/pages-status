@@ -1,2 +1,9 @@
-# pages-status
-Automatically discovers and checks my public GitHub Pages sites.
+# Pages Status
+
+A public dashboard that automatically discovers this account’s public GitHub Pages sites, including itself once Pages is enabled. No private repositories, credentials, or page contents are published.
+
+GitHub Actions checks twice an hour and on pushes to main or manual dispatch. New Pages sites need no config change. Newly enabled sites may be listed before their first deployment succeeds. Failed homepage checks are retried once; redirects are flagged but not followed. If repository discovery fails, the run stops and the previous snapshot stays live.
+
+To run locally: `python3 -m unittest -v`, then `python3 monitor.py` and `python3 -m http.server 8000 -d _site`. The standard library is sufficient.
+
+Publishing source: Settings → Pages → GitHub Actions. Scheduled runs can be delayed or paused by GitHub.
