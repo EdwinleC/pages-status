@@ -31,7 +31,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 monitor.py
       - name: Test encryption
-        run: node --test test_protect.mjs
+        run: node --test test_protect.mjs test_login.mjs
       - name: Protect the dashboard
         env:
           PAGES_LOGIN_USERNAME: ${{ secrets.PAGES_LOGIN_USERNAME }}
