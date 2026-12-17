@@ -30,8 +30,15 @@ jobs:
           PAGES_OWNER: ${{ github.repository_owner }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 monitor.py
+      - name: Test encryption
+        run: node --test test_protect.mjs
+      - name: Protect the dashboard
+        env:
+          PAGES_LOGIN_USERNAME: ${{ secrets.PAGES_LOGIN_USERNAME }}
+          PAGES_LOGIN_PASSWORD: ${{ secrets.PAGES_LOGIN_PASSWORD }}
+        run: node protect.mjs
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: _site
+          path: _protected
       - uses: actions/deploy-pages@v4
         id: deploy
